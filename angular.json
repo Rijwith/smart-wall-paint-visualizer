@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "projects": {
+    "studio": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/main.ts",
+            "index": "src/index.html",
+            "tsConfig": "tsconfig.json",
+            "styles": ["src/styles.css"],
+            "assets": [{"glob": "**/*", "input": "public"}],
+            "outputPath": "dist/studio",
+            "optimization": {
+              "scripts": true,
+              "styles": {"minify": true, "inlineCritical": false},
+              "fonts": false
+            }
+          }
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {"buildTarget": "studio:build"}
+        }
+      }
+    }
+  }
+}

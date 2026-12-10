@@ -1,0 +1,278 @@
+<header class="masthead">
+  <a class="brand" routerLink="/">
+    <span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="14" height="6" rx="2"/><path d="M17 7h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-7v3"/><rect x="10" y="17" width="4" height="5" rx="1"/></svg></span>
+    <span>Smart Wall <b>Studio</b></span>
+  </a>
+  <nav aria-label="Main navigation">
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}">Visualizer</a>
+    <a routerLink="/saved" routerLinkActive="active">Saved designs</a>
+    <a routerLink="/guide" routerLinkActive="active">How to use</a>
+    @if (user?.role==='admin') {<a routerLink="/admin" routerLinkActive="active">Admin</a>}
+  </nav>
+  <div class="account">
+    @if (user) {<span>{{user.name}}</span><button class="quiet" (click)="logout()" [disabled]="busy">Sign out</button>}
+    @else {<a class="button small" routerLink="/login">Sign in</a>}
+  </div>
+</header>
+
+<main>
+  @if (error) {<div class="banner error" role="alert">{{error}} <button class="quiet" (click)="error=''">Dismiss</button></div>}
+  @if (notice) {<div class="banner" role="status">{{notice}} <button class="quiet" (click)="notice=''">Dismiss</button></div>}
+  @switch (route) {
+    @case ('/') {
+      <section class="page-heading">
+        <div><h1>Room Visualizer</h1><p>Explore paint colours in a room before picking up a brush.</p></div>
+        <a routerLink="/upload" class="button primary"><span aria-hidden="true">＋</span> Upload room photo</a>
+      </section>
+      <div class="workspace">
+        <section class="workbench" aria-label="Room preview">
+          <div class="room-head">
+            <div class="room-name">
+              <span class="icon muted" aria-hidden="true">▧</span>
+              @if (demo) {<strong>{{title}}</strong>} @else {<input aria-label="Design name" maxlength="100" [(ngModel)]="title">}
+              @if (demo) {<span class="tag">Sample photo</span>}
+            </div>
+            <div class="history"><button class="quiet" aria-label="Undo" title="Undo" (click)="undo()" [disabled]="!canUndo">↶</button><button class="quiet" aria-label="Redo" title="Redo" (click)="redo()" [disabled]="!canRedo">↷</button></div>
+          </div>
+
+          <div class="stage-wrap">
+            <div class="stage" [attr.data-tool]="tool">
+              <canvas #stage aria-label="Interactive room photo. Use the pointer to draw a brush stroke or select polygon corners."
+                (pointerdown)="pointerDown($event)" (pointermove)="pointerMove($event)" (pointerup)="pointerUp($event)" (pointercancel)="pointerCancel()"></canvas>
+              @if (showDivider) {
+                <div class="comparison-line" [style.left.%]="comparison*100"><span aria-hidden="true">‹ ›</span></div>
+                <span class="image-label before">Original</span><span class="image-label after">Painted</span>
+              }
+            </div>
+          </div>
+
+          <div class="room-footer">
+            <div class="segmented" aria-label="Preview display">
+              <button [class.on]="comparison===1 && !showDivider" (click)="setView(1)">Before</button>
+              <button [class.on]="comparison===0 && !showDivider" (click)="setView(0)">After</button>
+              <button [class.on]="showDivider" (click)="setView(.5,true)">Compare</button>
+            </div>
+            @if (showDivider) {<input title="Slide to compare" aria-label="Before and after divider" type="range" min="0" max="1" step=".01" [ngModel]="comparison" (ngModelChange)="setView($event,true)">}
+            <div class="actions">
+              <button (click)="download()" [disabled]="!hasImage"><span aria-hidden="true">↓</span> Download PNG</button>
+              @if (!demo) {
+                @if (projectId) {<button (click)="save(true)" [disabled]="busy">Save as new</button>}
+                <button class="primary" (click)="save()" [disabled]="busy">Save design</button>
+              }
+            </div>
+          </div>
+        </section>
+
+        <aside class="editor">
+          <section>
+            <h2>Wall selection</h2>
+            <div class="tool-row">
+              <button [class.on]="tool==='polygon'" [attr.aria-pressed]="tool==='polygon'" (click)="setTool('polygon')"><span aria-hidden="true">⬡</span> Polygon</button>
+              <button [class.on]="tool==='brush'" [attr.aria-pressed]="tool==='brush'" (click)="setTool('brush')"><span aria-hidden="true">✎</span> Brush</button>
+              <button [class.on]="tool==='erase'" [attr.aria-pressed]="tool==='erase'" (click)="setTool('erase')"><span aria-hidden="true">◇</span> Erase</button>
+            </div>
+            @if (tool==='polygon') {
+              <p class="hint">Click around a wall, then close the shape.</p>
+              @if (points.length) {<div class="inline"><button [disabled]="points.length<3" (click)="finishPolygon()">Close shape</button><button class="quiet" (click)="setTool('polygon')">Cancel</button></div>}
+            } @else {
+              <label class="range-label">Stroke size <b>{{brushSize*100|number:'1.0-0'}}%</b><input type="range" min=".005" max=".18" step=".005" [(ngModel)]="brushSize"></label>
+            }
+            @if (regions.length) {
+              <div class="inline selection">
+                <select aria-label="Selection to edit" [ngModel]="selected" (ngModelChange)="selectRegion($event)">
+                  <option [ngValue]="-1">New selection</option>
+                  @for (region of regions; track $index) {<option [ngValue]="$index">{{region.mode==='erase'?'Erase stroke':'Wall selection'}} {{$index+1}}</option>}
+                </select>
+                <button class="quiet" (click)="deleteRegion()" [disabled]="selected<0">Remove</button>
+              </div>
+            }
+          </section>
+          <section>
+            <h2>Paint palette</h2>
+            <div class="category-row">
+              @for (group of categories; track group) {<button class="chip" [class.on]="category===group" (click)="category=group">{{group}}</button>}
+            </div>
+            <div class="swatches">
+              @for (shade of filteredColors; track shade.id) {
+                <button class="swatch" [style.background]="shade.hex" [class.chosen]="paint.colorId===shade.id"
+                  [attr.aria-label]="shade.name+' '+shade.hex" [attr.aria-pressed]="paint.colorId===shade.id" [title]="shade.name" (click)="useShade(shade)"></button>
+              }
+            </div>
+            <div class="shade-detail">
+              <input type="color" aria-label="Custom paint colour" [ngModel]="paint.color" (change)="applyPaint({color:$any($event.target).value,colorId:undefined})">
+              <div><b>{{activeShade}}</b><small>{{paint.color.toUpperCase()}} · {{paint.finish}}</small></div>
+              @if (user && paint.colorId) {<button class="quiet star" [disabled]="busy" aria-label="Favourite shade" [attr.aria-pressed]="isFavorite('colors',paint.colorId)" (click)="toggleFavorite('colors',paint.colorId)">{{isFavorite('colors',paint.colorId)?'★':'☆'}}</button>}
+            </div>
+          </section>
+          <section>
+            <h2>Paint effect</h2>
+            <div class="effect-fields">
+              <label>Design
+                <select [ngModel]="paint.patternId || paint.style" (ngModelChange)="chooseEffect($event)">
+                  @for (style of styles; track style.id) {<option [value]="style.id">{{style.label}}</option>}
+                  @for (pattern of patterns; track pattern.id) {<option [value]="pattern.id">{{pattern.name}}{{isFavorite('patterns',pattern.id)?' ★':''}}</option>}
+                  @if (paint.patternId && !hasPattern(paint.patternId)) {<option [value]="paint.patternId">Saved pattern</option>}
+                </select>
+              </label>
+              <label>Finish
+                <select [ngModel]="paint.finish || 'Matte'" (ngModelChange)="applyPaint({finish:$event})"><option>Matte</option><option>Satin</option><option>Gloss</option></select>
+              </label>
+            </div>
+            @if (paint.style==='dual') {
+              <label class="inline secondary">Lower wall colour <input type="color" aria-label="Lower wall colour" [ngModel]="paint.secondary" (change)="applyPaint({secondary:$any($event.target).value})"></label>
+            }
+            @if (paint.patternId) {
+              @if (user && hasPattern(paint.patternId)) {<button class="quiet small" [disabled]="busy" [attr.aria-pressed]="isFavorite('patterns',paint.patternId)" (click)="toggleFavorite('patterns',paint.patternId)">{{isFavorite('patterns',paint.patternId)?'★ Favourite pattern':'☆ Favourite pattern'}}</button>}
+              <label class="range-label">Pattern scale <b>{{paint.scale}}</b><input type="range" min="12" max="200" [ngModel]="paint.scale" (change)="applyPaint({scale:+$any($event.target).value})"></label>
+            }
+            <label class="range-label">Opacity <b>{{paint.opacity*100|number:'1.0-0'}}%</b><input type="range" min="0" max="1" step=".01" [ngModel]="paint.opacity" (input)="previewOpacity(+$any($event.target).value)" (change)="commitOpacity()"></label>
+          </section>
+        </aside>
+      </div>
+      <p class="preview-note"><span aria-hidden="true">ⓘ</span> {{settings.previewNotice}}</p>
+    }
+    @case ('/upload') {
+      <section class="page-heading"><div><h1>Upload a room photo</h1><p>Choose a clear, well-lit photo that shows the walls you want to paint.</p></div></section>
+      <section class="form-card">
+        @if (user) {
+          <form (ngSubmit)="upload()">
+            <label class="upload-box"><strong>{{file?.name || 'Choose a room photo'}}</strong><small>JPG or PNG · up to {{settings.maxUploadMB}} MB</small>
+              <input type="file" accept="image/jpeg,image/png" (change)="chooseFile($event)">
+            </label>
+            <label class="check"><input type="checkbox" [(ngModel)]="owned" name="owned"> I own this photo and have permission from anyone pictured.</label>
+            <button class="primary" [disabled]="busy || !file || !owned">Open in visualizer</button>
+          </form>
+        } @else {
+          <p>Sign in to upload a room photo and keep your designs in your account.</p>
+          <div class="inline"><a class="button primary" routerLink="/login" [queryParams]="{next:'/upload'}">Sign in</a><a class="button" routerLink="/register" [queryParams]="{next:'/upload'}">Create account</a></div>
+        }
+      </section>
+    }
+    @case ('/login') {
+      <section class="page-heading"><div><h1>Sign in</h1><p>Open your studio and saved designs.</p></div></section>
+      <form class="form-card" (ngSubmit)="authenticate(false)">
+        <label>Email<input type="email" name="email" autocomplete="email" required [(ngModel)]="email"></label>
+        <label>Password<input type="password" name="password" autocomplete="current-password" required [(ngModel)]="password"></label>
+        <button class="primary" [disabled]="busy">Sign in</button>
+        <p>New to the studio? <a routerLink="/register" queryParamsHandling="preserve">Create an account</a></p>
+      </form>
+    }
+    @case ('/register') {
+      <section class="page-heading"><div><h1>Create your account</h1><p>Upload private room photos and save your paint trials.</p></div></section>
+      <form class="form-card" (ngSubmit)="authenticate(true)">
+        <label>Name<input name="name" autocomplete="name" minlength="2" maxlength="80" required [(ngModel)]="name"></label>
+        <label>Email<input type="email" name="email" autocomplete="email" required [(ngModel)]="email"></label>
+        <label>Password<input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="128" required [(ngModel)]="password" aria-describedby="password-help"></label><small id="password-help">Use at least 10 characters.</small>
+        <button class="primary" [disabled]="busy">Create account</button>
+        <p>Already have an account? <a routerLink="/login" queryParamsHandling="preserve">Sign in</a></p>
+      </form>
+    }
+    @case ('/saved') {
+      <section class="page-heading"><div><h1>Saved designs</h1><p>Reopen paint trials and continue editing.</p></div><a class="button primary" routerLink="/upload">Upload room photo</a></section>
+      @if (busy && !projects.length) {<section class="panel">Loading designs…</section>}
+      @else if (!projects.length) {<section class="panel"><h2>No saved designs yet</h2><p>Upload a room photo, select a wall, and save your first design.</p></section>}
+      @else {
+        <div class="cards">
+          @for (project of projects; track project._id) {
+            <article class="panel project-card"><h2>{{project.name}}</h2><p>Edited {{project.updatedAt|date:'mediumDate'}}</p>
+              <div class="inline"><button class="primary" [disabled]="busy" (click)="openProject(project._id)">Open design</button><button class="quiet" [disabled]="busy" (click)="deleteProject(project)">Delete</button></div>
+            </article>
+          }
+        </div>
+      }
+    }
+    @case ('/guide') {
+      <section class="page-heading"><div><h1>How to use the studio</h1><p>Take a room from an original photo to a paint preview.</p></div><a class="button primary" routerLink="/">Open visualizer</a></section>
+      <article class="panel guide">
+        <ol>
+          <li><h2>Choose a photo</h2><p>Try the sample room, or sign in and upload your own JPG or PNG.</p></li>
+          <li><h2>Select a wall</h2><p>Click around the wall with Polygon and close the shape. Use Brush for smaller areas and Erase to clear paint from furniture or trim. Undo and redo apply to both selections and paint edits.</p></li>
+          <li><h2>Apply a colour</h2><p>Pick a shade or choose a custom colour. Select an existing wall layer to change its finish label, opacity, colour, or pattern. Choose New selection to add another wall.</p></li>
+          <li><h2>Compare and save</h2><p>Compare shows a draggable split using the divider slider. Save design stores your editable work on your account. Save as new creates a separate trial. Download PNG exports the full painted preview.</p></li>
+        </ol>
+        <p>{{settings.previewNotice}}</p>
+        @if (user) {
+          <form class="inline" (ngSubmit)="sendFeedback()">
+            <label>How satisfied are you? <select [(ngModel)]="rating" name="rating">
+              @for (value of [1,2,3,4,5]; track value) {<option [ngValue]="value">{{value}} / 5</option>}
+            </select></label>
+            <button [disabled]="busy">Submit rating</button>
+          </form>
+        }
+      </article>
+    }
+    @case ('/admin') {
+      @if (user?.role==='admin') {
+        <section class="page-heading"><div><h1>Studio administration</h1><p>Manage the paint catalog, accounts, and studio settings.</p></div><button (click)="run(refreshDashboard.bind(this))" [disabled]="busy">Refresh metrics</button></section>
+        @if (dashboard; as data) {
+          <div class="metrics">
+            <div class="panel"><small>Room uploads</small><strong>{{data.uploads}}</strong></div>
+            <div class="panel"><small>Saved designs</small><strong>{{data.saved}}</strong></div>
+            <div class="panel"><small>Average session</small><strong>{{data.sessionSeconds | number:'1.0-0'}} s</strong></div>
+            <div class="panel"><small>Satisfaction · {{data.ratings}} ratings</small><strong>{{data.satisfaction===null?'—':(data.satisfaction|number:'1.1-1')+' / 5'}}</strong></div>
+          </div>
+          <div class="admin-grid">
+            <section class="panel"><h2>Recent accounts</h2>
+              @for (account of data.users; track account._id) {
+                <div class="list-row"><div><strong>{{account.name}}</strong><small>{{account.email}} · {{account.role}}</small>@if (account.lastSeenAt) {<small>Last active {{account.lastSeenAt|date:'medium'}}</small>}</div>
+                  @if (account.role==='user') {<button class="small" [disabled]="busy" (click)="toggleUser(account)">{{account.disabled?'Enable':'Disable'}}</button>}
+                </div>
+              }
+            </section>
+            <section class="panel"><h2>Recently saved designs</h2>
+              @for (project of data.projects; track project._id) {
+                <div class="list-row"><div><strong>{{project.name}}</strong><small>{{ownerEmail(project.owner)}} · {{project.updatedAt|date:'medium'}}</small></div></div>
+              } @empty {<p>No designs saved yet.</p>}
+            </section>
+          </div>
+        }
+        <div class="admin-grid">
+          <section class="panel"><h2>Paint colours</h2>
+            <form class="admin-form" (ngSubmit)="saveCatalog('colors',colorDraft)">
+              <label>Name<input name="name" [(ngModel)]="colorDraft.name" required></label>
+              <label>Brand<input name="brand" [(ngModel)]="colorDraft.brand" required></label>
+              <label>Category<input name="category" [(ngModel)]="colorDraft.category" required></label>
+              <label>Finish<select name="finish" [(ngModel)]="colorDraft.finish"><option>Matte</option><option>Satin</option><option>Gloss</option></select></label>
+              <label>Colour<input type="color" name="hex" [(ngModel)]="colorDraft.hex"></label>
+              <div class="inline"><button class="primary" [disabled]="busy">{{colorDraft.id?'Update shade':'Add shade'}}</button>
+                @if (colorDraft.id) {<button type="button" (click)="colorDraft=newShade()">Cancel</button>}</div>
+            </form>
+            @for (shade of colors; track shade.id) {
+              <div class="list-row"><div class="inline"><span class="mini-swatch" [style.background]="shade.hex"></span><strong>{{shade.name}}</strong></div>
+                <div class="inline"><button class="quiet" (click)="colorDraft=copyShade(shade)">Edit</button><button class="quiet" [disabled]="busy" (click)="removeCatalog('colors',shade)">Remove</button></div>
+              </div>
+            }
+          </section>
+          <div class="admin-stack">
+            <section class="panel"><h2>Patterns</h2>
+              <form class="admin-form" (ngSubmit)="saveCatalog('patterns',patternDraft)">
+                <label>Name<input name="name" [(ngModel)]="patternDraft.name" required></label>
+                <label>Description<input name="description" [(ngModel)]="patternDraft.description" required></label>
+                <label>Pattern<select name="style" [(ngModel)]="patternDraft.style"><option value="stripe">Stripe</option><option value="grid">Grid</option><option value="arch">Arch</option></select></label>
+                <label>Scale<input type="number" min="12" max="200" name="scale" [(ngModel)]="patternDraft.scale" required></label>
+                <div class="inline"><button class="primary" [disabled]="busy">{{patternDraft.id?'Update pattern':'Add pattern'}}</button>
+                  @if (patternDraft.id) {<button type="button" (click)="patternDraft=newPattern()">Cancel</button>}</div>
+              </form>
+              @for (pattern of patterns; track pattern.id) {
+                <div class="list-row"><strong>{{pattern.name}}</strong>
+                  <div class="inline"><button class="quiet" (click)="patternDraft=copyPattern(pattern)">Edit</button><button class="quiet" [disabled]="busy" (click)="removeCatalog('patterns',pattern)">Remove</button></div>
+                </div>
+              }
+            </section>
+            <section class="panel"><h2>Studio settings</h2>
+              <form class="admin-form" (ngSubmit)="saveSettings()">
+                <label>Maximum upload (MB)<input type="number" name="max" [(ngModel)]="settingsDraft.maxUploadMB" min="1" max="8" required></label>
+                <label>Preview notice<input name="notice" [(ngModel)]="settingsDraft.previewNotice" minlength="10" maxlength="240" required></label>
+                <button class="primary" [disabled]="busy">Save settings</button>
+              </form>
+            </section>
+          </div>
+        </div>
+      }
+    }
+    @default {
+      <section class="page-heading"><div><h1>Page unavailable</h1></div><a class="button primary" routerLink="/">Go to visualizer</a></section>
+    }
+  }
+</main>
+<footer class="site-footer"><span>Smart Wall Studio</span><a routerLink="/guide">User guide</a></footer>
