@@ -49,6 +49,8 @@ class Studio {
   projectId = '';
   title = 'Sample Living Room';
   demo = true;
+  studioOpen = false;
+  browseFamily = 'All';
   tool: Region['mode'] = 'polygon';
   brushSize = .045;
   paint: Paint = {...defaultPaint, colorId:'shade-5'};
@@ -85,6 +87,27 @@ class Studio {
         if(e.status===401) this.expire();
       });
     }, 60000);
+  }
+
+  get showcaseColors() {
+    return this.browseFamily === 'All'
+      ? this.colors.slice(0, 8)
+      : this.colors.filter(shade=>shade.category===this.browseFamily);
+  }
+
+  openStudio(shade?: Shade) {
+    if(shade) {
+      this.category='All';
+      this.useShade(shade);
+      this.setView(0);
+    }
+    this.studioOpen=true;
+    window.scrollTo(0,0);
+  }
+
+  openHome() {
+    this.studioOpen=false;
+    window.scrollTo(0,0);
   }
 
   get filteredColors() {
@@ -219,6 +242,7 @@ class Studio {
     this.photoId=photoId;
     this.projectId=projectId;
     this.demo=demo;
+    if(!demo) this.openStudio();
     this.regions=regions;
     this.points=[];
     this.stroke=undefined;

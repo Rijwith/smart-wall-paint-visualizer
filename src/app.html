@@ -1,10 +1,10 @@
 <header class="masthead">
-  <a class="brand" routerLink="/">
+  <a class="brand" routerLink="/" (click)="openHome()">
     <span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="14" height="6" rx="2"/><path d="M17 7h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-7v3"/><rect x="10" y="17" width="4" height="5" rx="1"/></svg></span>
     <span>Smart Wall <b>Studio</b></span>
   </a>
   <nav aria-label="Main navigation">
-    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}">Visualizer</a>
+    <a routerLink="/" [class.active]="route==='/' && studioOpen" (click)="openStudio()">Visualizer</a>
     <a routerLink="/saved" routerLinkActive="active">Saved designs</a>
     <a routerLink="/guide" routerLinkActive="active">How to use</a>
     @if (user?.role==='admin') {<a routerLink="/admin" routerLinkActive="active">Admin</a>}
@@ -20,6 +20,39 @@
   @if (notice) {<div class="banner" role="status">{{notice}} <button class="quiet" (click)="notice=''">Dismiss</button></div>}
   @switch (route) {
     @case ('/') {
+      @if (!studioOpen) {
+        <section class="colour-hero" aria-labelledby="home-title">
+          <div class="colour-hero-copy">
+            <h1 id="home-title">Find your room’s next colour.</h1>
+            <p>See how a fresh coat changes a space. Try a shade in our sample living room or start with your own photo.</p>
+            <div class="hero-actions">
+              <a class="button primary" routerLink="/upload">Upload room photo</a>
+              <button (click)="openStudio()">{{demo?'Try sample room':'Continue editing'}} <span aria-hidden="true">→</span></button>
+            </div>
+          </div>
+          <img src="/room.jpg" alt="Sunlit living room with a gallery wall, indoor plants, and a warm brown sofa" width="1200" height="900" fetchpriority="high">
+        </section>
+        <section class="colour-library" aria-labelledby="palette-title">
+          <div class="colour-library-head">
+            <div><h2 id="palette-title">Explore paint colours</h2><p>Pick a shade to see it in the visualizer.</p></div>
+            <div class="category-row" aria-label="Browse colour families">
+              @for (family of categories; track family) {
+                <button class="chip" [class.on]="family===browseFamily" [attr.aria-pressed]="family===browseFamily" (click)="browseFamily=family">{{family}}</button>
+              }
+            </div>
+          </div>
+          <div class="colour-collection">
+            @for (shade of showcaseColors; track shade.id) {
+              <button class="colour-card" [disabled]="!hasImage" (click)="openStudio(shade)">
+                <span class="colour-sample" [style.background]="shade.hex"></span>
+                <span class="colour-meta"><b>{{shade.name}}</b><small>{{shade.hex.toUpperCase()}}</small></span>
+              </button>
+            } @empty {
+              <p>No colours in this family yet.</p>
+            }
+          </div>
+        </section>
+      } @else {
       <section class="page-heading studio-heading">
         <div><h1>Room Visualizer</h1><p>Outline a wall, refine the edges, and try a fresh coat.</p></div>
         <a routerLink="/upload" class="button primary"><span aria-hidden="true">＋</span> Upload room photo</a>
@@ -138,6 +171,7 @@
         </aside>
       </div>
       <p class="preview-note"><span aria-hidden="true">ⓘ</span> {{settings.previewNotice}}</p>
+      }
     }
     @case ('/upload') {
       <section class="page-heading"><div><h1>Upload a room photo</h1><p>Choose a clear, well-lit photo that shows the walls you want to paint.</p></div></section>
@@ -190,7 +224,7 @@
       }
     }
     @case ('/guide') {
-      <section class="page-heading"><div><h1>How to use the studio</h1><p>Take a room from an original photo to a paint preview.</p></div><a class="button primary" routerLink="/">Open visualizer</a></section>
+      <section class="page-heading"><div><h1>How to use the studio</h1><p>Take a room from an original photo to a paint preview.</p></div><a class="button primary" routerLink="/" (click)="openStudio()">Open visualizer</a></section>
       <article class="panel guide">
         <ol>
           <li><h2>Choose a photo</h2><p>Try the sample room, or sign in and upload your own JPG or PNG.</p></li>
