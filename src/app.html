@@ -20,8 +20,8 @@
   @if (notice) {<div class="banner" role="status">{{notice}} <button class="quiet" (click)="notice=''">Dismiss</button></div>}
   @switch (route) {
     @case ('/') {
-      <section class="page-heading">
-        <div><h1>Room Visualizer</h1><p>Explore paint colours in a room before picking up a brush.</p></div>
+      <section class="page-heading studio-heading">
+        <div><h1>Room Visualizer</h1><p>Outline a wall, refine the edges, and try a fresh coat.</p></div>
         <a routerLink="/upload" class="button primary"><span aria-hidden="true">＋</span> Upload room photo</a>
       </section>
       <div class="workspace">
@@ -40,7 +40,10 @@
               <canvas #stage aria-label="Interactive room photo. Use the pointer to draw a brush stroke or select polygon corners."
                 (pointerdown)="pointerDown($event)" (pointermove)="pointerMove($event)" (pointerup)="pointerUp($event)" (pointercancel)="pointerCancel()"></canvas>
               @if (showDivider) {
-                <div class="comparison-line" [style.left.%]="comparison*100"><span aria-hidden="true">‹ ›</span></div>
+                <div class="comparison-line" [style.left.%]="comparison*100">
+                  <button type="button" aria-label="Drag to compare. Use left and right arrow keys to adjust." (pointerdown)="dragCompare($event)" (pointermove)="dragCompare($event)" (pointerup)="dragCompare($event)" (pointercancel)="dragCompare($event)"
+                    (keydown.arrowleft)="$event.preventDefault(); setView(comparison > .05 ? comparison-.05 : 0,true)" (keydown.arrowright)="$event.preventDefault(); setView(comparison < .95 ? comparison+.05 : 1,true)">‹ ›</button>
+                </div>
                 <span class="image-label before">Original</span><span class="image-label after">Painted</span>
               }
             </div>
@@ -65,22 +68,25 @@
 
         <aside class="editor">
           <section>
-            <h2>Wall selection</h2>
+            <div class="section-heading"><h2>Wall selection</h2><button class="quiet small" (click)="newWall()" [disabled]="!wallParts">＋ New wall</button></div>
             <div class="tool-row">
               <button [class.on]="tool==='polygon'" [attr.aria-pressed]="tool==='polygon'" (click)="setTool('polygon')"><span aria-hidden="true">⬡</span> Polygon</button>
               <button [class.on]="tool==='brush'" [attr.aria-pressed]="tool==='brush'" (click)="setTool('brush')"><span aria-hidden="true">✎</span> Brush</button>
               <button [class.on]="tool==='erase'" [attr.aria-pressed]="tool==='erase'" (click)="setTool('erase')"><span aria-hidden="true">◇</span> Erase</button>
             </div>
             @if (tool==='polygon') {
-              <p class="hint">Click around a wall, then close the shape.</p>
+              <p class="hint">Click around the wall or a missing area, then close the shape.</p>
               @if (points.length) {<div class="inline"><button [disabled]="points.length<3" (click)="finishPolygon()">Close shape</button><button class="quiet" (click)="setTool('polygon')">Cancel</button></div>}
             } @else {
               <label class="range-label">Stroke size <b>{{brushSize*100|number:'1.0-0'}}%</b><input type="range" min=".005" max=".18" step=".005" [(ngModel)]="brushSize"></label>
             }
+            @if (wallParts) {
+              <p class="selection-info" aria-live="polite">{{wallParts}} {{wallParts===1?'part':'parts'}} in this wall · paint changes apply to all</p>
+            }
             @if (regions.length) {
               <div class="inline selection">
                 <select aria-label="Selection to edit" [ngModel]="selected" (ngModelChange)="selectRegion($event)">
-                  <option [ngValue]="-1">New selection</option>
+                  <option [ngValue]="-1">Draw a selection</option>
                   @for (region of regions; track $index) {<option [ngValue]="$index">{{region.mode==='erase'?'Erase stroke':'Wall selection'}} {{$index+1}}</option>}
                 </select>
                 <button class="quiet" (click)="deleteRegion()" [disabled]="selected<0">Remove</button>
@@ -125,7 +131,9 @@
               @if (user && hasPattern(paint.patternId)) {<button class="quiet small" [disabled]="busy" [attr.aria-pressed]="isFavorite('patterns',paint.patternId)" (click)="toggleFavorite('patterns',paint.patternId)">{{isFavorite('patterns',paint.patternId)?'★ Favourite pattern':'☆ Favourite pattern'}}</button>}
               <label class="range-label">Pattern scale <b>{{paint.scale}}</b><input type="range" min="12" max="200" [ngModel]="paint.scale" (change)="applyPaint({scale:+$any($event.target).value})"></label>
             }
-            <label class="range-label">Opacity <b>{{paint.opacity*100|number:'1.0-0'}}%</b><input type="range" min="0" max="1" step=".01" [ngModel]="paint.opacity" (input)="previewOpacity(+$any($event.target).value)" (change)="commitOpacity()"></label>
+            <label class="range-label">Paint coverage <b>{{paint.opacity*100|number:'1.0-0'}}%</b><input type="range" min="0" max="1" step=".01" [ngModel]="paint.opacity" (input)="previewOpacity(+$any($event.target).value)" (change)="commitOpacity()"></label>
+            <label class="check lighting-toggle"><input type="checkbox" [ngModel]="paint.lighting !== false" (ngModelChange)="applyPaint({lighting:$event})"> Keep room lighting</label>
+            <p class="hint">For flat colour, use 100% coverage and turn off room lighting.</p>
           </section>
         </aside>
       </div>
@@ -186,9 +194,9 @@
       <article class="panel guide">
         <ol>
           <li><h2>Choose a photo</h2><p>Try the sample room, or sign in and upload your own JPG or PNG.</p></li>
-          <li><h2>Select a wall</h2><p>Click around the wall with Polygon and close the shape. Use Brush for smaller areas and Erase to clear paint from furniture or trim. Undo and redo apply to both selections and paint edits.</p></li>
-          <li><h2>Apply a colour</h2><p>Pick a shade or choose a custom colour. Select an existing wall layer to change its finish label, opacity, colour, or pattern. Choose New selection to add another wall.</p></li>
-          <li><h2>Compare and save</h2><p>Compare shows a draggable split using the divider slider. Save design stores your editable work on your account. Save as new creates a separate trial. Download PNG exports the full painted preview.</p></li>
+          <li><h2>Select a wall</h2><p>Click around the wall with Polygon and close the shape. Use Brush or another polygon to add missing areas to the same wall. Use Erase to clear paint from furniture or trim. Undo and redo apply to both selections and paint edits.</p></li>
+          <li><h2>Apply a colour</h2><p>Pick a shade or choose a custom colour. Paint settings apply to all parts of the current wall. Choose New wall to paint a different area independently. Set coverage to 100% to conceal the original design.</p></li>
+          <li><h2>Compare and save</h2><p>Drag the divider across the image to compare your preview with the original. Save design stores your editable work on your account. Save as new creates a separate trial. Download PNG exports the full painted preview.</p></li>
         </ol>
         <p>{{settings.previewNotice}}</p>
         @if (user) {

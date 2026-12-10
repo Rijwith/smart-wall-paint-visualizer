@@ -21,7 +21,7 @@ Paint cards and showrooms give customers limited insight into how colour will lo
 | Guide | Follow instructions and rate experience | Users can access instructions without an account. Signed-in users can submit a 1–5 rating. |
 | Admin | Manage studio content and activity | Admins can edit shade and pattern entries, enable or disable users, review recent account and design activity, and update upload settings. |
 
-Users can favourite paint shades and patterns. Catalog entries provide shade names, colour codes, brand, finish and category. Phase 1 patterns are procedural stripe, grid and arch textures. The finish value is a project setting for product reference. The Canvas render simulates colour, opacity, pattern and existing light variation.
+Users can favourite paint shades and patterns. Catalog entries provide shade names, colour codes, brand, finish and category. Phase 1 patterns are procedural stripe, grid and arch textures. The finish value is a project setting for product reference. The Canvas render simulates colour, coverage, pattern and optional broad room lighting. Brush and polygon parts can be grouped by wall and recoloured together.
 
 ## Quality requirements
 

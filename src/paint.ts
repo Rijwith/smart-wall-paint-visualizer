@@ -10,21 +10,24 @@ export interface Paint {
   colorId?: string;
   patternId?: string;
   finish?: Finish;
+  lighting?: boolean;
 }
 export interface Region extends Paint {
+  wall?: string;
   mode: 'brush' | 'polygon' | 'erase';
   size: number;
   points: Point[];
 }
 export const defaultPaint: Paint = {
-  color: '#9CA78D', secondary: '#DCCDBA', opacity: .72, style: 'solid', scale: 48, finish: 'Matte'
+  color: '#9CA78D', secondary: '#DCCDBA', opacity: 1, style: 'solid', scale: 48, finish: 'Matte'
 };
 
 export class Renderer {
   private rendered?: Region[];
   private base = document.createElement('canvas');
   private paint = document.createElement('canvas');
-  private geometry = document.createElement('canvas');
+  private lighting = document.createElement('canvas');
+  private lit = document.createElement('canvas');
   private overlay = document.createElement('canvas');
   private ctx = this.paint.getContext('2d')!;
   private mask = this.overlay.getContext('2d')!;
@@ -32,11 +35,23 @@ export class Renderer {
   load(image: HTMLImageElement) {
     this.rendered = undefined;
     const {naturalWidth: width, naturalHeight: height} = image;
-    for (const canvas of [this.base, this.paint, this.overlay, this.geometry]) {
+    for (const canvas of [this.base, this.paint, this.overlay, this.lit]) {
       canvas.width = width;
       canvas.height = height;
     }
     this.base.getContext('2d')!.drawImage(image, 0, 0);
+    // Keep broad changes in illumination while discarding the wall's original detail and colour.
+    this.lighting.width = 4;
+    this.lighting.height = Math.max(3, Math.round(4 * height / width));
+    const lighting = this.lighting.getContext('2d')!;
+    lighting.drawImage(image, 0, 0, this.lighting.width, this.lighting.height);
+    const pixels = lighting.getImageData(0, 0, this.lighting.width, this.lighting.height);
+    for (let index = 0; index < pixels.data.length; index += 4) {
+      const luminance = .2126 * pixels.data[index] + .7152 * pixels.data[index + 1] + .0722 * pixels.data[index + 2];
+      const shade = 128 + (luminance - 128) * .48;
+      pixels.data.fill(shade, index, index + 3);
+    }
+    lighting.putImageData(pixels, 0, 0);
   }
 
   draw(canvas: HTMLCanvasElement, regions: Region[], comparison: number, outline: Point[] = []) {
@@ -49,7 +64,22 @@ export class Renderer {
     const output = canvas.getContext('2d')!;
     if (this.rendered !== regions) {
       this.ctx.clearRect(0, 0, width, height);
-      for (const region of regions) this.layer(region, width, height);
+      const wallExtents = new Map<string, [number, number]>();
+      for (const region of regions) {
+        if (!region.wall || region.style !== 'dual' || region.mode === 'erase') continue;
+        const extent = wallExtents.get(region.wall) ?? [1, 0];
+        const padding = region.mode === 'brush' ? region.size * width / height / 2 : 0;
+        for (const [, y] of region.points) {
+          extent[0] = Math.min(extent[0], Math.max(0, y - padding));
+          extent[1] = Math.max(extent[1], Math.min(1, y + padding));
+        }
+        wallExtents.set(region.wall, extent);
+      }
+      for (const region of regions) {
+        const extent = region.wall ? wallExtents.get(region.wall) : undefined;
+        const split = extent && (extent[0] + extent[1]) / 2;
+        this.layer(region, width, height, split);
+      }
       this.rendered = regions;
     }
 
@@ -80,7 +110,7 @@ export class Renderer {
     output.restore();
   }
 
-  private layer(region: Region, width: number, height: number) {
+  private layer(region: Region, width: number, height: number, wallSplit?: number) {
     const {points, mode, color, secondary, opacity, style, size, scale} = region;
     if (!points.length) return;
     const ctx = this.mask;
@@ -105,12 +135,13 @@ export class Renderer {
       ctx.stroke();
     }
 
+    let layer = this.overlay;
     if (mode !== 'erase') {
       ctx.globalCompositeOperation = 'source-atop';
       if (style === 'dual') {
         const ys = points.map(point => point[1] * height);
         const padding = mode === 'brush' ? fillWidth / 2 : 0;
-        const split = (Math.min(...ys) + Math.max(...ys) + padding * .2) / 2;
+        const split = wallSplit !== undefined ? wallSplit * height : (Math.min(...ys) + Math.max(...ys) + padding * .2) / 2;
         ctx.fillStyle = secondary;
         ctx.fillRect(0, split, width, height);
       } else if (style !== 'solid') {
@@ -134,26 +165,31 @@ export class Renderer {
         ctx.fillStyle = ctx.createPattern(tile, 'repeat')!;
         ctx.fillRect(0, 0, width, height);
       }
-      // Keep the photo's lighting and texture in the paint layer.
-      const geometry = this.geometry.getContext('2d')!;
-      geometry.clearRect(0, 0, width, height);
-      geometry.drawImage(this.overlay, 0, 0);
-      ctx.save();
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.drawImage(this.base, 0, 0);
-      ctx.restore();
-      ctx.globalCompositeOperation = 'destination-in';
-      ctx.drawImage(this.geometry, 0, 0);
+      if (region.lighting !== false) {
+        // Apply neutral lighting to the new paint before clipping it to the selection.
+        const lit = this.lit.getContext('2d')!;
+        lit.clearRect(0, 0, width, height);
+        lit.drawImage(this.overlay, 0, 0);
+        lit.save();
+        lit.globalCompositeOperation = 'soft-light';
+        lit.globalAlpha = region.finish === 'Gloss' ? .9 : region.finish === 'Satin' ? .72 : .55;
+        lit.drawImage(this.lighting, 0, 0, width, height);
+        lit.restore();
+        lit.globalCompositeOperation = 'destination-in';
+        lit.drawImage(this.overlay, 0, 0);
+        lit.globalCompositeOperation = 'source-over';
+        layer = this.lit;
+      }
       this.ctx.globalCompositeOperation = 'destination-out';
       this.ctx.globalAlpha = 1;
-      this.ctx.drawImage(this.overlay, 0, 0);
+      this.ctx.drawImage(layer, 0, 0);
       this.ctx.globalCompositeOperation = 'source-over';
       this.ctx.globalAlpha = opacity;
     } else {
       this.ctx.globalCompositeOperation = 'destination-out';
       this.ctx.globalAlpha = 1;
     }
-    this.ctx.drawImage(this.overlay, 0, 0);
+    this.ctx.drawImage(layer, 0, 0);
     this.ctx.globalAlpha = 1;
     this.ctx.globalCompositeOperation = 'source-over';
     ctx.restore();

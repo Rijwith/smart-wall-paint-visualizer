@@ -55,6 +55,8 @@ class Studio {
   points: Point[] = [];
   regions: Region[] = [];
   selected = -1;
+  wall = 'wall-1';
+  private comparePointer?: number;
   comparison = .5;
   showDivider = true;
   hasImage = false;
@@ -201,7 +203,7 @@ class Studio {
   async loadDemo() {
     const paint={...defaultPaint,colorId:'shade-5'};
     await this.loadRoom('/room.jpg','Sample Living Room','',[
-      {...paint,mode:'polygon',size:.04,points:[[0,.052],[.808,.045],[.799,.481],[.762,.471],[.721,.485],[.707,.505],[.698,.338],[.691,.227],[.604,.226],[.591,.271],[.565,.278],[.535,.22],[.532,.147],[.277,.147],[.275,.368],[.255,.342],[.226,.301],[.193,.294],[.163,.339],[.141,.367],[.099,.336],[.038,.342],[0,.358]]}
+      {...paint,wall:'wall-1',mode:'polygon',size:.04,points:[[0,.052],[.808,.045],[.799,.481],[.762,.471],[.721,.485],[.707,.505],[.698,.338],[.691,.227],[.604,.226],[.591,.271],[.565,.278],[.535,.22],[.532,.147],[.277,.147],[.275,.368],[.255,.342],[.226,.301],[.193,.294],[.163,.339],[.141,.367],[.099,.336],[.038,.342],[0,.358]]}
     ],'',paint,true);
   }
 
@@ -223,7 +225,9 @@ class Studio {
     this.undoStack=[];
     this.redoStack=[];
     this.selected=regions.findLastIndex(region=>region.mode!=='erase');
-    this.paint={...(this.selected>=0?regions[this.selected]:paint)};
+    this.wall=this.selected>=0?(regions[this.selected].wall ?? 'legacy-'+this.selected):'wall-1';
+    if(this.selected>=0) this.selectRegion(this.selected);
+    else this.paint={...paint};
     this.comparison=demo ? .5 : 0;
     this.showDivider=demo;
     this.hasImage=true;
@@ -342,7 +346,7 @@ class Studio {
       }
     } else if(this.regions.length<100) {
       this.canvas.setPointerCapture(event.pointerId);
-      this.stroke={...this.paint,mode:this.tool,size:this.brushSize,points:[point]};
+      this.stroke={...this.paint,wall:this.wall,mode:this.tool,size:this.brushSize,points:[point]};
     }
     this.schedule();
   }
@@ -372,14 +376,15 @@ class Studio {
   finishPolygon() {
     if(this.points.length<3) return;
     if(this.regions.length>=100) {this.error='This design has reached 100 selections. Remove a selection to add another.';return;}
-    this.addRegion({...this.paint,mode:'polygon',size:this.brushSize,points:this.points});
+    this.addRegion({...this.paint,wall:this.wall,mode:'polygon',size:this.brushSize,points:this.points});
     this.points=[];
     this.schedule();
   }
 
   private addRegion(region: Region) {
-    this.change([...this.regions,region]);
-    this.selected=region.mode==='erase'?-1:this.regions.length-1;
+    const regions=this.regions.map((part,index)=>this.belongsToWall(part,index) && !part.wall?{...part,wall:this.wall}:part);
+    this.change([...regions,region]);
+    if(region.mode!=='erase') this.selected=this.regions.length-1;
   }
 
   private change(regions: Region[]) {
@@ -392,8 +397,10 @@ class Studio {
 
   selectRegion(index: number, syncPaint=true) {
     this.selected=index;
-    if(syncPaint && this.regions[index] && this.regions[index].mode!=='erase') {
-      const {points,mode,size,...paint}=this.regions[index];
+    const region=this.regions[index];
+    if(syncPaint && region && region.mode!=='erase') {
+      const {points,mode,size,wall,...paint}=region;
+      this.wall=wall ?? 'legacy-'+index;
       this.paint=paint;
     }
   }
@@ -401,7 +408,34 @@ class Studio {
   deleteRegion() {
     if(this.selected<0) return;
     this.change(this.regions.filter((_,i)=>i!==this.selected));
-    this.selectRegion(-1);
+    this.selectRegion(this.regions.findLastIndex(region=>region.mode!=='erase' && region.wall===this.wall));
+  }
+
+  get wallParts() {
+    return this.regions.filter((region,index)=>this.belongsToWall(region,index)).length;
+  }
+
+  newWall() {
+    this.commitOpacity();
+    this.wall=crypto.randomUUID();
+    this.selected=-1;
+    this.setTool('polygon');
+  }
+
+  private belongsToWall(region: Region,index: number) {
+    return region.mode!=='erase' && (region.wall ?? 'legacy-'+index)===this.wall;
+  }
+
+  dragCompare(event: PointerEvent) {
+    const handle=event.currentTarget as HTMLElement;
+    if(event.type==='pointerdown') {
+      if(event.button!==0) return;
+      this.comparePointer=event.pointerId;
+      handle.setPointerCapture(event.pointerId);
+    }
+    if(this.comparePointer!==event.pointerId || !this.canvas) return;
+    if(event.type==='pointerup' || event.type==='pointercancel') this.comparePointer=undefined;
+    if(event.type!=='pointercancel') this.setView(this.localPoint(event)[0],true);
   }
 
   undo() {
@@ -425,8 +459,8 @@ class Studio {
 
   applyPaint(update: Partial<Paint>) {
     this.paint={...this.paint,...update};
-    if(this.selected<0 || this.regions[this.selected].mode==='erase') return;
-    this.change(this.regions.map((region,index)=>index===this.selected?{...region,...this.paint}:region));
+    if(!this.wallParts) return;
+    this.change(this.regions.map((region,index)=>this.belongsToWall(region,index)?{...region,...this.paint}:region));
     if(this.comparison===1) this.setView(0);
   }
 
@@ -451,9 +485,9 @@ class Studio {
 
   previewOpacity(opacity: number) {
     this.paint={...this.paint,opacity};
-    if(this.selected<0 || this.regions[this.selected]?.mode==='erase') return;
+    if(!this.wallParts) return;
     this.opacityStart ??= this.regions;
-    this.regions=this.regions.map((region,index)=>index===this.selected?{...region,opacity}:region);
+    this.regions=this.regions.map((region,index)=>this.belongsToWall(region,index)?{...region,opacity}:region);
     this.schedule();
   }
 
