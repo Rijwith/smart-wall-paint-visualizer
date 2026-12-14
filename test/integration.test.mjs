@@ -35,7 +35,7 @@ test('Private photos, design trials, favourites and session revocation',{skip:!b
  const original=await request('/photos/'+id,{token});
  assert.equal(original.headers.get('content-type'),'image/jpeg');
  assert.equal((await sharp(Buffer.from(await original.arrayBuffer())).metadata()).width,16);
- const paint={wall:'living-room',lighting:false,size:.04,color:'#9ca78d',secondary:'#dccdba',opacity:1,style:'dual',scale:48};
+ const paint={wall:'living-room',lighting:false,brightness:.18,size:.04,color:'#9ca78d',secondary:'#dccdba',opacity:1,style:'dual',scale:48};
  const regions=[
   {...paint,mode:'polygon',points:[[.1,.1],[.8,.1],[.8,.8]]},
   {...paint,mode:'brush',points:[[.05,.1],[.05,.6]]}

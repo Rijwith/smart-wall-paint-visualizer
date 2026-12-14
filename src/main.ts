@@ -1,3 +1,4 @@
+import {containsPoint, sampleSurfaces} from './sample-surfaces';
 import {ChangeDetectorRef, Component, ElementRef, ViewChild, inject, provideZonelessChangeDetection} from '@angular/core';
 import {bootstrapApplication} from '@angular/platform-browser';
 import {DatePipe, DecimalPipe} from '@angular/common';
@@ -51,7 +52,10 @@ class Studio {
   demo = true;
   studioOpen = false;
   browseFamily = 'All';
-  tool: Region['mode'] = 'polygon';
+  tool: Region['mode']|'surface' = 'polygon';
+  readonly sampleSurfaces = sampleSurfaces;
+  cornerDraft?: Point[];
+  private draggedCorner = -1;
   brushSize = .045;
   paint: Paint = {...defaultPaint, colorId:'shade-5'};
   points: Point[] = [];
@@ -99,6 +103,7 @@ class Studio {
     if(shade) {
       this.category='All';
       this.useShade(shade);
+      if(this.demo && this.tool==='surface') this.paintSample(sampleSurfaces[0].id);
       this.setView(0);
     }
     this.studioOpen=true;
@@ -226,7 +231,7 @@ class Studio {
   async loadDemo() {
     const paint={...defaultPaint,colorId:'shade-5'};
     await this.loadRoom('/room.jpg','Sample Living Room','',[
-      {...paint,wall:'wall-1',mode:'polygon',size:.04,points:[[0,.052],[.808,.045],[.799,.481],[.762,.471],[.721,.485],[.707,.505],[.698,.338],[.691,.227],[.604,.226],[.591,.271],[.565,.278],[.535,.22],[.532,.147],[.277,.147],[.275,.368],[.255,.342],[.226,.301],[.193,.294],[.163,.339],[.141,.367],[.099,.336],[.038,.342],[0,.358]]}
+      {...paint,wall:sampleSurfaces[0].id,mode:'polygon',size:.04,points:sampleSurfaces[0].points}
     ],'',paint,true);
   }
 
@@ -242,6 +247,8 @@ class Studio {
     this.photoId=photoId;
     this.projectId=projectId;
     this.demo=demo;
+    this.tool=demo?'surface':'polygon';
+    this.cornerDraft=undefined;
     if(!demo) this.openStudio();
     this.regions=regions;
     this.points=[];
@@ -335,7 +342,8 @@ class Studio {
       this.frame=0;
       if(!this.canvas) return;
       const layers=this.stroke?[...this.regions,this.stroke]:this.regions;
-      this.renderer.draw(this.canvas,layers,this.comparison,this.points);
+      const outline=this.cornerDraft?[...this.cornerDraft,this.cornerDraft[0]]:this.points;
+      this.renderer.draw(this.canvas,layers,this.comparison,outline);
     });
   }
 
@@ -345,11 +353,46 @@ class Studio {
     this.schedule();
   }
 
-  setTool(tool: Region['mode']) {
+  setTool(tool: Region['mode']|'surface') {
+    this.cancelCorners();
     this.tool=tool;
     this.points=[];
     this.stroke=undefined;
     this.schedule();
+  }
+
+  paintSample(surfaceId: string) {
+    const surface=this.sampleSurfaces.find(item=>item.id===surfaceId);
+    if(!this.demo || !surface) return;
+    const index=this.regions.findIndex(region=>region.wall===surfaceId && region.mode!=='erase');
+    if(index<0 && this.regions.length>=100) {this.error='Remove a selection before adding another.';return;}
+    this.wall=surfaceId;
+    this.selected=index;
+    if(index>=0) this.applyPaint(this.paint);
+    else this.addRegion({...this.paint,wall:surfaceId,mode:'polygon',size:this.brushSize,points:surface.points});
+    this.setView(0);
+  }
+
+  get canEditCorners() {return this.regions[this.selected]?.mode==='polygon';}
+
+  editCorners() {
+    if(!this.canEditCorners) return;
+    this.setTool('polygon');
+    this.cornerDraft=this.regions[this.selected].points.slice();
+    this.setView(0);
+  }
+
+  cancelCorners() {
+    this.cornerDraft=undefined;
+    this.draggedCorner=-1;
+    this.schedule();
+  }
+
+  saveCorners() {
+    if(!this.cornerDraft || !this.canEditCorners) return;
+    const points=this.cornerDraft;
+    this.change(this.regions.map((region,index)=>index===this.selected?{...region,points}:region));
+    this.cancelCorners();
   }
 
   private localPoint(event: PointerEvent): Point {
@@ -361,6 +404,16 @@ class Studio {
   pointerDown(event: PointerEvent) {
     if(!this.canvas || !this.hasImage || event.button!==0 || this.stroke) return;
     const point=this.localPoint(event);
+    if(this.cornerDraft) {
+      this.draggedCorner=this.cornerDraft.findIndex(([x,y])=>Math.hypot(x-point[0],y-point[1])<.025);
+      if(this.draggedCorner>=0) this.canvas.setPointerCapture(event.pointerId);
+      return;
+    }
+    if(this.tool==='surface') {
+      const surface=this.sampleSurfaces.find(item=>containsPoint(item.points,point));
+      if(surface) this.paintSample(surface.id);
+      return;
+    }
     if(this.comparison>0) this.setView(0);
     if(this.tool==='polygon') {
       if(this.points.length>=3 && Math.hypot(this.points[0][0]-point[0],this.points[0][1]-point[1])<.018) {
@@ -376,6 +429,11 @@ class Studio {
   }
 
   pointerMove(event: PointerEvent) {
+    if(this.cornerDraft && this.draggedCorner>=0 && this.canvas?.hasPointerCapture(event.pointerId)) {
+      this.cornerDraft[this.draggedCorner]=this.localPoint(event);
+      this.schedule();
+      return;
+    }
     if(!this.stroke || !this.canvas?.hasPointerCapture(event.pointerId)) return;
     const point=this.localPoint(event);
     const last=this.stroke.points.at(-1)!;
@@ -386,6 +444,7 @@ class Studio {
   }
 
   pointerUp(event: PointerEvent) {
+    this.draggedCorner=-1;
     if(!this.stroke || !this.canvas?.hasPointerCapture(event.pointerId)) return;
     this.addRegion(this.stroke);
     this.stroke=undefined;
@@ -393,6 +452,7 @@ class Studio {
   }
 
   pointerCancel() {
+    this.draggedCorner=-1;
     this.stroke=undefined;
     this.schedule();
   }
@@ -420,6 +480,7 @@ class Studio {
   }
 
   selectRegion(index: number, syncPaint=true) {
+    this.cancelCorners();
     this.selected=index;
     const region=this.regions[index];
     if(syncPaint && region && region.mode!=='erase') {
@@ -527,8 +588,13 @@ class Studio {
   copyShade(shade: Shade) {return {...shade};}
   copyPattern(pattern: Pattern) {return {...pattern};}
 
+  setPaintColor(update: Partial<Paint>) {
+    if(this.demo && this.tool==='surface') this.paint={...this.paint,...update};
+    else this.applyPaint(update);
+  }
+
   useShade(shade: Shade) {
-    this.applyPaint({color:shade.hex,colorId:shade.id,finish:shade.finish});
+    this.setPaintColor({color:shade.hex,colorId:shade.id,finish:shade.finish});
   }
 
   async refreshDashboard() {

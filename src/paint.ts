@@ -11,6 +11,7 @@ export interface Paint {
   patternId?: string;
   finish?: Finish;
   lighting?: boolean;
+  brightness?: number;
 }
 export interface Region extends Paint {
   wall?: string;
@@ -21,6 +22,16 @@ export interface Region extends Paint {
 export const defaultPaint: Paint = {
   color: '#9CA78D', secondary: '#DCCDBA', opacity: 1, style: 'solid', scale: 48, finish: 'Matte'
 };
+
+function adjustBrightness(hex: string, brightness = 0) {
+  if (!brightness) return hex;
+  const channels = [1, 3, 5].map(index => {
+    const base = parseInt(hex.slice(index, index + 2), 16);
+    const target = brightness > 0 ? 255 : 0;
+    return Math.round(base + (target - base) * Math.abs(brightness));
+  });
+  return 'rgb(' + channels.join(',') + ')';
+}
 
 export class Renderer {
   private rendered?: Region[];
@@ -119,8 +130,8 @@ export class Renderer {
     ctx.beginPath();
     for (const [x, y] of points) ctx.lineTo(x * width, y * height);
     const fillWidth = size * width;
-    ctx.fillStyle = color;
-    ctx.strokeStyle = color;
+    ctx.fillStyle = adjustBrightness(color, region.brightness);
+    ctx.strokeStyle = ctx.fillStyle;
     if (mode === 'polygon') {
       ctx.closePath();
       ctx.fill();
@@ -142,7 +153,7 @@ export class Renderer {
         const ys = points.map(point => point[1] * height);
         const padding = mode === 'brush' ? fillWidth / 2 : 0;
         const split = wallSplit !== undefined ? wallSplit * height : (Math.min(...ys) + Math.max(...ys) + padding * .2) / 2;
-        ctx.fillStyle = secondary;
+        ctx.fillStyle = adjustBrightness(secondary, region.brightness);
         ctx.fillRect(0, split, width, height);
       } else if (style !== 'solid') {
         const tile = document.createElement('canvas');

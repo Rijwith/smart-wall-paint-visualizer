@@ -71,6 +71,7 @@
           <div class="stage-wrap">
             <div class="stage" [attr.data-tool]="tool">
               <canvas #stage aria-label="Interactive room photo. Use the pointer to draw a brush stroke or select polygon corners."
+                [attr.title]="tool==='surface'?'Choose a shade, then click a surface':null"
                 (pointerdown)="pointerDown($event)" (pointermove)="pointerMove($event)" (pointerup)="pointerUp($event)" (pointercancel)="pointerCancel()"></canvas>
               @if (showDivider) {
                 <div class="comparison-line" [style.left.%]="comparison*100">
@@ -102,12 +103,25 @@
         <aside class="editor">
           <section>
             <div class="section-heading"><h2>Wall selection</h2><button class="quiet small" (click)="newWall()" [disabled]="!wallParts">＋ New wall</button></div>
+            @if (demo) {
+              <button class="button" [attr.aria-pressed]="tool==='surface'" [class.on]="tool==='surface'" (click)="setTool('surface')">Tap to paint</button>
+            }
             <div class="tool-row">
               <button [class.on]="tool==='polygon'" [attr.aria-pressed]="tool==='polygon'" (click)="setTool('polygon')"><span aria-hidden="true">⬡</span> Polygon</button>
               <button [class.on]="tool==='brush'" [attr.aria-pressed]="tool==='brush'" (click)="setTool('brush')"><span aria-hidden="true">✎</span> Brush</button>
               <button [class.on]="tool==='erase'" [attr.aria-pressed]="tool==='erase'" (click)="setTool('erase')"><span aria-hidden="true">◇</span> Erase</button>
             </div>
-            @if (tool==='polygon') {
+            @if (cornerDraft) {
+              <p class="hint">Drag a corner on the photo, then apply the edited outline.</p>
+              <div class="inline"><button (click)="saveCorners()">Apply corners</button><button class="quiet" (click)="cancelCorners()">Cancel</button></div>
+            } @else if (tool==='surface') {
+              <p class="hint">Choose a colour, then tap the wall or ceiling on the photo.</p>
+              <div class="tool-row">
+                @for (surface of sampleSurfaces; track surface.id) {
+                  <button (click)="paintSample(surface.id)" [disabled]="!hasImage">{{surface.name}}</button>
+                }
+              </div>
+            } @else if (tool==='polygon') {
               <p class="hint">Click around the wall or a missing area, then close the shape.</p>
               @if (points.length) {<div class="inline"><button [disabled]="points.length<3" (click)="finishPolygon()">Close shape</button><button class="quiet" (click)="setTool('polygon')">Cancel</button></div>}
             } @else {
@@ -122,6 +136,7 @@
                   <option [ngValue]="-1">Draw a selection</option>
                   @for (region of regions; track $index) {<option [ngValue]="$index">{{region.mode==='erase'?'Erase stroke':'Wall selection'}} {{$index+1}}</option>}
                 </select>
+                @if (canEditCorners && !cornerDraft && tool!=='surface') {<button class="quiet" (click)="editCorners()">Edit corners</button>}
                 <button class="quiet" (click)="deleteRegion()" [disabled]="selected<0">Remove</button>
               </div>
             }
@@ -138,7 +153,7 @@
               }
             </div>
             <div class="shade-detail">
-              <input type="color" aria-label="Custom paint colour" [ngModel]="paint.color" (change)="applyPaint({color:$any($event.target).value,colorId:undefined})">
+              <input type="color" aria-label="Custom paint colour" [ngModel]="paint.color" (change)="setPaintColor({color:$any($event.target).value,colorId:undefined})">
               <div><b>{{activeShade}}</b><small>{{paint.color.toUpperCase()}} · {{paint.finish}}</small></div>
               @if (user && paint.colorId) {<button class="quiet star" [disabled]="busy" aria-label="Favourite shade" [attr.aria-pressed]="isFavorite('colors',paint.colorId)" (click)="toggleFavorite('colors',paint.colorId)">{{isFavorite('colors',paint.colorId)?'★':'☆'}}</button>}
             </div>
@@ -165,6 +180,7 @@
               <label class="range-label">Pattern scale <b>{{paint.scale}}</b><input type="range" min="12" max="200" [ngModel]="paint.scale" (change)="applyPaint({scale:+$any($event.target).value})"></label>
             }
             <label class="range-label">Paint coverage <b>{{paint.opacity*100|number:'1.0-0'}}%</b><input type="range" min="0" max="1" step=".01" [ngModel]="paint.opacity" (input)="previewOpacity(+$any($event.target).value)" (change)="commitOpacity()"></label>
+            <label class="range-label">Paint brightness <b>{{(paint.brightness || 0)*100|number:'1.0-0'}}%</b><input type="range" min="-.4" max=".4" step=".02" [ngModel]="paint.brightness || 0" (change)="applyPaint({brightness:+$any($event.target).value})"></label>
             <label class="check lighting-toggle"><input type="checkbox" [ngModel]="paint.lighting !== false" (ngModelChange)="applyPaint({lighting:$event})"> Keep room lighting</label>
             <p class="hint">For flat colour, use 100% coverage and turn off room lighting.</p>
           </section>
@@ -228,7 +244,7 @@
       <article class="panel guide">
         <ol>
           <li><h2>Choose a photo</h2><p>Try the sample room, or sign in and upload your own JPG or PNG.</p></li>
-          <li><h2>Select a wall</h2><p>Click around the wall with Polygon and close the shape. Use Brush or another polygon to add missing areas to the same wall. Use Erase to clear paint from furniture or trim. Undo and redo apply to both selections and paint edits.</p></li>
+          <li><h2>Select a wall</h2><p>In the sample room, choose a shade and tap a prepared surface. In your photo, outline a wall with Polygon, then use Edit corners to refine it. Use Brush or another polygon to add missing areas to the same wall. Use Erase to clear paint from furniture or trim. Undo and redo apply to both selections and paint edits.</p></li>
           <li><h2>Apply a colour</h2><p>Pick a shade or choose a custom colour. Paint settings apply to all parts of the current wall. Choose New wall to paint a different area independently. Set coverage to 100% to conceal the original design.</p></li>
           <li><h2>Compare and save</h2><p>Drag the divider across the image to compare your preview with the original. Save design stores your editable work on your account. Save as new creates a separate trial. Download PNG exports the full painted preview.</p></li>
         </ol>

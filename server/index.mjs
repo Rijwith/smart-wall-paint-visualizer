@@ -132,7 +132,7 @@ const region=z.object({
  mode:z.enum(['brush','polygon','erase']),points:z.array(point).min(1).max(2500),
  size:z.number().min(.001).max(.3),color:hex,opacity:z.number().min(0).max(1),
  style:z.enum(['solid','dual','stripe','grid','arch']),secondary:hex,scale:z.number().int().min(12).max(200),
- lighting:z.boolean().optional(),wall:z.string().min(1).max(80).optional(),colorId:z.string().max(80).optional(),patternId:z.string().max(80).optional(),
+ brightness:z.number().min(-.4).max(.4).optional(),lighting:z.boolean().optional(),wall:z.string().min(1).max(80).optional(),colorId:z.string().max(80).optional(),patternId:z.string().max(80).optional(),
  finish:z.enum(['Matte','Satin','Gloss']).optional()
 }).refine(value=>value.mode!=='polygon'||value.points.length>=3,'Draw at least three polygon points.');
 const projectSchema=z.object({name:z.string().trim().min(1).max(100),photoId:z.string().length(24),regions:z.array(region).max(100)});

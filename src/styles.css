@@ -232,3 +232,6 @@ button.colour-card {
   .colour-hero h1 { max-width: 12ch; }
   .colour-hero img { max-height: 325px; min-height: 210px; }
 }
+
+.stage[data-tool="surface"] canvas { cursor: pointer; }
+.selection { flex-wrap: wrap; }

@@ -12,16 +12,17 @@ Paint cards and showrooms give customers limited insight into how colour will lo
 
 | Page | User action | Acceptance criteria |
 |---|---|---|
+| Home | Explore shades or a sample room | Colour families and sample-room entry link to the editor. Prepared sample surfaces can be painted in one click. |
 | Registration | Create an account | Valid name, email and password create a regular user. Duplicate emails are handled. |
 | Sign-in | Start a session | Valid credentials create a revocable JWT session. Invalid or disabled accounts are rejected. |
 | Upload | Select an owned room photo | JPG and PNG uploads require ownership confirmation. Invalid or oversized images get recoverable errors. |
-| Visualizer | Select and paint walls | Polygon and brush select user-defined areas. Erase corrects coverage. Change selected layers or remove them, and undo or redo edits. |
-| Visualizer | Compare paint trials | Solid colours, two-tone treatments and built-in patterns can be previewed with adjustable opacity. The original and painted views are available separately and side by side. |
+| Visualizer | Select and paint walls | Polygon and brush select user-defined areas. Erase corrects coverage. Drag existing polygon corners to refine a selection. Change or remove selected areas, and undo or redo edits. |
+| Visualizer | Compare paint trials | Solid colours, two-tone treatments and built-in patterns can be previewed with adjustable opacity and brightness. The original and painted views are available separately and side by side. |
 | Saved designs | Save and revisit a trial | Projects remain editable on reopening. Save as new preserves separate trials from the same photo. PNG export contains the complete painted view. |
 | Guide | Follow instructions and rate experience | Users can access instructions without an account. Signed-in users can submit a 1–5 rating. |
 | Admin | Manage studio content and activity | Admins can edit shade and pattern entries, enable or disable users, review recent account and design activity, and update upload settings. |
 
-Users can favourite paint shades and patterns. Catalog entries provide shade names, colour codes, brand, finish and category. Phase 1 patterns are procedural stripe, grid and arch textures. The finish value is a project setting for product reference. The Canvas render simulates colour, coverage, pattern and optional broad room lighting. Brush and polygon parts can be grouped by wall and recoloured together.
+Users can favourite paint shades and patterns. Catalog entries provide shade names, colour codes, brand, finish and category. Phase 1 patterns are procedural stripe, grid and arch textures. The finish setting controls the strength of the lighting effect. The Canvas render simulates colour, coverage, pattern and optional broad room lighting. Brush and polygon parts can be grouped by wall and recoloured together.
 
 ## Quality requirements
 

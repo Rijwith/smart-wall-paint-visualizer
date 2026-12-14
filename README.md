@@ -1,6 +1,10 @@
 # Smart Wall Paint Visualizer
 
-An Angular and HTML Canvas editor with a Node.js, Express and MongoDB backend. Includes a sample room, account-based project storage, a role-protected admin dashboard, and an in-app guide.
+An Angular and HTML Canvas editor with a Node.js, Express and MongoDB backend. Includes a sample room with click-to-paint surfaces, editable manual polygons for uploaded photos, account-based project storage, a role-protected admin dashboard, and an in-app guide.
+
+## Hosted demo
+
+[Open Smart Wall Studio](https://smart-wall-paint-visualizer-64qn.onrender.com/) on Render. The demo uses MongoDB Atlas and Render’s HTTPS subdomain.
 
 ## Run locally
 

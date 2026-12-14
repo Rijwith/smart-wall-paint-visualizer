@@ -43,3 +43,5 @@ A colour request contains `name, hex, brand, finish, category`. A pattern reques
   "colorId": "shade-5"
 }
 ```
+
+A project region can include a wall group identifier (`wall`), a lighting toggle (`lighting`), or a brightness adjustment (`brightness` from -0.4 to 0.4). Omitting these fields is supported for existing projects.
