@@ -23,14 +23,31 @@
       @if (!studioOpen) {
         <section class="colour-hero" aria-labelledby="home-title">
           <div class="colour-hero-copy">
-            <h1 id="home-title">Find your room’s next colour.</h1>
-            <p>See how a fresh coat changes a space. Try a shade in our sample living room or start with your own photo.</p>
+            <h1 id="home-title">Try a new colour <em>in your room.</em></h1>
+            <p>See paint on your walls before you commit. Compare shades on your own room photo or try one in our sample living room.</p>
             <div class="hero-actions">
-              <a class="button primary" routerLink="/upload">Upload room photo</a>
-              <button (click)="openStudio()">{{demo?'Try sample room':'Continue editing'}} <span aria-hidden="true">→</span></button>
+              <a class="button primary" routerLink="/upload">Upload room photo <span aria-hidden="true">→</span></a>
+              <button (click)="openStudio(demo && tool==='surface'?heroShade:undefined)">{{demo?'Try sample room':'Continue editing'}} <span aria-hidden="true">→</span></button>
             </div>
           </div>
-          <img src="/room.jpg" alt="Sunlit living room with a gallery wall, indoor plants, and a warm brown sofa" width="1200" height="900" fetchpriority="high">
+          <figure class="hero-preview">
+            <div class="hero-image">
+              <img src="/room.jpg" alt="Sunlit living room with a gallery wall, indoor plants, and a warm brown sofa" width="1200" height="900" fetchpriority="high">
+              <canvas #heroStage aria-hidden="true"></canvas>
+              <span class="hero-view-label original">Original</span><span class="hero-view-label preview">Paint preview</span>
+              <div class="hero-divider" [style.--split]="heroDivider*100+'%'"><span aria-hidden="true">‹ ›</span></div>
+              <input class="hero-compare" type="range" min="0" max="1" step=".01" aria-label="Compare original room and paint preview"
+                [ngModel]="heroDivider" (ngModelChange)="setHeroDivider($event)">
+            </div>
+            <figcaption class="hero-preview-controls">
+              <span>{{heroShade?.name || 'Sample living room'}}</span>
+              <div class="hero-shades" role="group" aria-label="Sample room colours">
+                @for (shade of heroShades; track shade.id) {
+                  <button type="button" [style.background]="shade.hex" [attr.aria-label]="'Preview '+shade.name" [attr.aria-pressed]="shade.id===heroShade?.id" [title]="shade.name" (click)="chooseHeroShade(shade)"></button>
+                }
+              </div>
+            </figcaption>
+          </figure>
         </section>
         <section class="colour-library" aria-labelledby="palette-title">
           <div class="colour-library-head">
@@ -45,7 +62,7 @@
             @for (shade of showcaseColors; track shade.id) {
               <button class="colour-card" [disabled]="!hasImage" (click)="openStudio(shade)">
                 <span class="colour-sample" [style.background]="shade.hex"></span>
-                <span class="colour-meta"><b>{{shade.name}}</b><small>{{shade.hex.toUpperCase()}}</small></span>
+                <span class="colour-meta"><span><b>{{shade.name}}</b><small>{{shade.hex.toUpperCase()}}</small></span><span aria-hidden="true">→</span></span>
               </button>
             } @empty {
               <p>No colours in this family yet.</p>
@@ -54,7 +71,7 @@
         </section>
       } @else {
       <section class="page-heading studio-heading">
-        <div><h1>Room Visualizer</h1><p>Outline a wall, refine the edges, and try a fresh coat.</p></div>
+        <div><h1>Room Visualizer</h1><p>{{demo?'Choose a swatch and tap a surface to try it.':'Select the walls you want to paint, then try a shade.'}}</p></div>
         <a routerLink="/upload" class="button primary"><span aria-hidden="true">＋</span> Upload room photo</a>
       </section>
       <div class="workspace">

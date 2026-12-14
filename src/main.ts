@@ -22,6 +22,11 @@ class Studio {
   private changeDetector = inject(ChangeDetectorRef);
   private api = new Api();
   private renderer = new Renderer();
+  private heroRenderer = new Renderer();
+  private heroCanvas?: HTMLCanvasElement;
+  private heroRegions: Region[] = [];
+  heroDivider = .54;
+  heroShadeId = 'shade-5';
   private image?: HTMLImageElement;
   private stroke?: Region;
   private opacityStart?: Region[];
@@ -30,6 +35,39 @@ class Studio {
   private redoStack: Region[][] = [];
   private loadVersion = 0;
   private adminRefresh?: ReturnType<typeof setInterval>;
+  @ViewChild('heroStage') set heroStage(ref: ElementRef<HTMLCanvasElement> | undefined) {
+    this.heroCanvas=ref?.nativeElement;
+    this.drawHero();
+  }
+
+  get heroShades() {
+    return this.colors.filter(shade=>['shade-0','shade-3','shade-5','shade-8'].includes(shade.id ?? ''));
+  }
+
+  get heroShade(): Shade|undefined {
+    return this.heroShades.find(shade=>shade.id===this.heroShadeId) ?? this.heroShades[0];
+  }
+
+  chooseHeroShade(shade: Shade) {
+    this.heroShadeId=shade.id ?? '';
+    this.refreshHeroPaint();
+  }
+
+  setHeroDivider(value: number) {
+    this.heroDivider=value;
+    this.drawHero();
+  }
+
+  private refreshHeroPaint() {
+    this.heroRegions=[{...defaultPaint,color:this.heroShade?.hex ?? defaultPaint.color,wall:sampleSurfaces[0].id,
+      mode:'polygon',size:.04,points:sampleSurfaces[0].points}];
+    this.drawHero();
+  }
+
+  private drawHero() {
+    if(this.heroCanvas) this.heroRenderer.draw(this.heroCanvas,this.heroRegions,this.heroDivider);
+  }
+
   @ViewChild('stage') set stage(ref: ElementRef<HTMLCanvasElement> | undefined) {
     this.canvas = ref?.nativeElement;
     this.schedule();
@@ -94,9 +132,9 @@ class Studio {
   }
 
   get showcaseColors() {
-    return this.browseFamily === 'All'
-      ? this.colors.slice(0, 8)
-      : this.colors.filter(shade=>shade.category===this.browseFamily);
+    if(this.browseFamily==='All') return this.colors.slice(0,8);
+    if(this.browseFamily==='Favourites') return this.colors.filter(shade=>this.isFavorite('colors',shade.id));
+    return this.colors.filter(shade=>shade.category===this.browseFamily);
   }
 
   openStudio(shade?: Shade) {
@@ -191,6 +229,7 @@ class Studio {
     this.api.session('');
     this.user=undefined;
     if(this.category==='Favourites') this.category='All';
+    if(this.browseFamily==='Favourites') this.browseFamily='All';
     this.projects=[];
     this.dashboard=undefined;
     if(!this.demo) void this.loadDemo().catch(()=>{});
@@ -201,6 +240,7 @@ class Studio {
   async refreshCatalog() {
     const data=await this.api.request<{colors:Shade[]; patterns:Pattern[]; settings:Settings}>('/catalog');
     this.colors=data.colors;
+    this.refreshHeroPaint();
     this.patterns=data.patterns;
     this.settings=data.settings;
     if(!this.categories.includes(this.category)) this.category='All';
@@ -243,6 +283,10 @@ class Studio {
     if(version!==this.loadVersion) return;
     this.image=next;
     this.renderer.load(next);
+    if(demo) {
+      this.heroRenderer.load(next);
+      this.refreshHeroPaint();
+    }
     this.title=title;
     this.photoId=photoId;
     this.projectId=projectId;
